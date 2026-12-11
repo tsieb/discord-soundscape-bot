@@ -26,6 +26,16 @@ done
 aws s3api head-bucket --bucket "$bucket" 2>/dev/null \
   || aws s3 mb "s3://$bucket" --region "$region"
 
+# A stack whose very first creation failed is an empty shell that cannot be
+# updated; clear it away so this run can create it afresh.
+status=$(aws cloudformation describe-stacks --region "$region" --stack-name "$stack" \
+  --query 'Stacks[0].StackStatus' --output text 2>/dev/null || true)
+if [ "$status" = "ROLLBACK_COMPLETE" ]; then
+  echo "Removing the failed first attempt at $stack."
+  aws cloudformation delete-stack --region "$region" --stack-name "$stack"
+  aws cloudformation wait stack-delete-complete --region "$region" --stack-name "$stack"
+fi
+
 packaged=$(mktemp)
 trap 'rm -f "$packaged"' EXIT
 aws cloudformation package --region "$region" \
@@ -33,7 +43,14 @@ aws cloudformation package --region "$region" \
 
 aws cloudformation deploy --region "$region" --stack-name "$stack" \
   --template-file "$packaged" --capabilities CAPABILITY_IAM \
-  --parameter-overrides "HostedZoneId=$zone" "EntryHostname=$entry" "RoomHostname=$room" "$@"
+  --parameter-overrides "HostedZoneId=$zone" "EntryHostname=$entry" "RoomHostname=$room" "$@" \
+  || {
+    echo "The stack failed. Reasons:" >&2
+    aws cloudformation describe-stack-events --region "$region" --stack-name "$stack" \
+      --query 'StackEvents[?contains(ResourceStatus,`FAILED`) && ResourceStatusReason!=`Resource creation cancelled`].[LogicalResourceId,ResourceStatusReason]' \
+      --output text >&2
+    exit 1
+  }
 
 aws cloudformation describe-stacks --region "$region" --stack-name "$stack" \
   --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table

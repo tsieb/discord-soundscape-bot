@@ -407,7 +407,7 @@ Resources:
   WeeklySnapshots:
     Type: AWS::DLM::LifecyclePolicy
     Properties:
-      Description: Weekly snapshot of the Soundscape volume, four kept
+      Description: Weekly snapshot of the Soundscape volume
       State: ENABLED
       ExecutionRoleArn: !GetAtt BackupRole.Arn
       PolicyDetails:
