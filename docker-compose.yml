@@ -2,6 +2,7 @@
 # and a DNS name pointing at this machine in PUBLIC_HOSTNAME.
 services:
   soundscape:
+    image: soundscape-app
     build: .
     restart: unless-stopped
     env_file: .env

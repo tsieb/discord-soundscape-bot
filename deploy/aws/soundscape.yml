@@ -180,33 +180,27 @@ Resources:
           chmod +x /var/lib/cloud/scripts/per-boot/10-soundscape-dns.sh
           /var/lib/cloud/scripts/per-boot/10-soundscape-dns.sh
 
-          # --- deploy: pull, refresh secrets, rebuild, restart ---
+          # --- deploy: pull the code, then let the repository do the rest ---
+          cat > /etc/soundscape.env <<'ENV'
+          AWS_REGION=${AWS::Region}
+          PARAMETER_PREFIX=${ParameterPrefix}
+          ROOM_HOSTNAME=${RoomHostname}
+          ENTRY_HOSTNAME=${EntryHostname}
+          GIT_REF=${GitRef}
+          ENV
           git clone "${GitRepository}" /opt/soundscape
           cat > /usr/local/bin/soundscape-deploy <<'SCRIPT'
           #!/bin/bash
+          # Usage: soundscape-deploy [branch-or-tag]
           set -euo pipefail
+          source /etc/soundscape.env
           cd /opt/soundscape
-          ref="${GitRef}"
+          ref="$GIT_REF"
           if [ "$#" -gt 0 ]; then ref="$1"; fi
           git fetch --tags origin
           git checkout "$ref"
           git pull --ff-only origin "$ref" || true
-
-          param() {
-            aws ssm get-parameter --region ${AWS::Region} --with-decryption \
-              --name "${ParameterPrefix}/$1" --query Parameter.Value --output text
-          }
-          umask 077
-          cat > .env <<ENV
-          DISCORD_TOKEN=$(param discord-token)
-          CLIENT_ID=$(param client-id)
-          CLIENT_SECRET=$(param client-secret)
-          INTERNAL_SECRET=$(param internal-secret)
-          PUBLIC_HOSTNAME=${RoomHostname}
-          ENTRY_URL=https://${EntryHostname}
-          ENV
-          docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yml up -d --build --remove-orphans
-          docker image prune -f
+          exec deploy/aws/on-instance.sh
           SCRIPT
           chmod +x /usr/local/bin/soundscape-deploy
 
@@ -219,7 +213,7 @@ Resources:
           up=$(cut -d. -f1 /proc/uptime)
           [ "$up" -gt "$limit" ] || exit 0
           # Never switch off in the middle of a build or deploy.
-          pgrep -f 'soundscape-deploy|docker.*build' >/dev/null && exit 0
+          pgrep -f 'soundscape-deploy|on-instance|docker.*build' >/dev/null && exit 0
 
           secret=$(grep '^INTERNAL_SECRET=' /opt/soundscape/.env | cut -d= -f2-)
           status=$(curl -sf --max-time 5 -H "X-Internal-Secret: $secret" http://127.0.0.1:8080/internal/idle)
