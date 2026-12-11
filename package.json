@@ -1,19 +1,20 @@
 {
   "name": "discord-soundscape-bot",
-  "version": "1.0.0",
-  "description": "A lightweight Discord bot that plays random ambient sounds in voice channels.",
+  "version": "2.0.0",
+  "description": "Soundscape: a Discord bot and web control room for ambient, surprising sound in voice channels.",
   "main": "dist/index.js",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "build": "tsc -p tsconfig.json && node scripts/copy-public.mjs",
+    "start": "node --env-file-if-exists=.env dist/index.js",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "deploy": "tsx src/deploy-commands.ts",
     "generate-sounds": "tsx scripts/generate-sounds.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:smoke": "vitest run --dir tests/smoke"
+    "demo": "DEMO_MODE=1 tsx watch src/index.ts",
+    "import-legacy": "tsx --env-file-if-exists=.env scripts/import-legacy.ts",
+    "typecheck": "tsc -p tsconfig.eslint.json"
   },
   "keywords": [
     "discord",
@@ -25,19 +26,19 @@
   "license": "ISC",
   "type": "commonjs",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24"
   },
   "dependencies": {
     "@discordjs/voice": "^0.19.1",
-    "@types/express": "^5.0.6",
+    "@fontsource-variable/bricolage-grotesque": "^5.3.1",
+    "@fontsource-variable/onest": "^5.3.2",
     "discord.js": "^14.25.1",
-    "dotenv": "^17.3.1",
     "express": "^5.2.1",
     "opusscript": "^0.0.8",
-    "prism-media": "^1.3.5",
-    "sodium-native": "^5.1.0"
+    "prism-media": "^1.3.5"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "@types/node": "^25.4.0",
     "@types/supertest": "^7.2.0",
     "@typescript-eslint/eslint-plugin": "^8.57.0",
@@ -49,5 +50,8 @@
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^4.0.18"
+  },
+  "optionalDependencies": {
+    "@discordjs/opus": "^0.11.0"
   }
 }

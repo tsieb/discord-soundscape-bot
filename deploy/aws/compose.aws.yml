@@ -1,0 +1,6 @@
+# Extra settings for the on-demand AWS deployment: lets the host's idle timer
+# ask the app whether anyone is using it.
+services:
+  soundscape:
+    ports:
+      - '127.0.0.1:8080:8080'

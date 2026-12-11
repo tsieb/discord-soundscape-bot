@@ -1,0 +1,438 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Soundscape, on demand. One small EC2 instance runs the bot and its control
+  room, and switches itself off when nobody is using it. A Lambda function
+  behind API Gateway receives every Discord command and the control room's
+  front door, and starts the instance when it is needed.
+
+Parameters:
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: Route 53 zone that both hostnames live in.
+  EntryHostname:
+    Type: String
+    Description: Always-on front door, e.g. noisegoblin.click. Discord and people's bookmarks point here.
+  RoomHostname:
+    Type: String
+    Description: The control room on the instance itself, e.g. room.noisegoblin.click.
+  IdleMinutes:
+    Type: Number
+    Default: 10
+    MinValue: 0
+    Description: Switch the instance off after this many minutes with nobody listening or watching. 0 keeps it on all the time.
+  InstanceType:
+    Type: String
+    Default: t4g.small
+  GitRepository:
+    Type: String
+    Default: https://github.com/tsieb/discord-soundscape-bot.git
+  GitRef:
+    Type: String
+    Default: main
+  ParameterPrefix:
+    Type: String
+    Default: /soundscape
+    Description: >
+      SSM path holding discord-token, client-id, client-secret, public-key and
+      internal-secret. Create them before launching this stack.
+  LatestAmi:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+
+Resources:
+  # ------------------------------------------------------------- network
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.42.0.0/24
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: soundscape }]
+
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.42.0.0/26
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  SubnetRoute:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId: !Ref RouteTable
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Soundscape web traffic. No SSH; use Session Manager.
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+
+  # ------------------------------------------------------------ instance
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: soundscape-instance
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParameterPrefix}/*
+              # The instance has no fixed address (a parked one costs more than
+              # the disk), so it points its own DNS name at itself on each boot.
+              - Effect: Allow
+                Action: route53:ChangeResourceRecordSets
+                Resource: !Sub arn:aws:route53:::hostedzone/${HostedZoneId}
+                Condition:
+                  ForAllValues:StringEquals:
+                    route53:ChangeResourceRecordSetsNormalizedRecordNames: [!Ref RoomHostname]
+                    route53:ChangeResourceRecordSetsRecordTypes: [A]
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  Instance:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref LatestAmi
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SubnetId: !Ref Subnet
+      SecurityGroupIds: [!Ref SecurityGroup]
+      InstanceInitiatedShutdownBehavior: stop
+      MetadataOptions:
+        HttpTokens: required
+        # Containers must not be able to reach the instance role.
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 16, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: soundscape }
+        - { Key: Backup, Value: soundscape }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker git
+          systemctl enable --now docker
+          mkdir -p /usr/local/lib/docker/cli-plugins
+          curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-aarch64" \
+            -o /usr/local/lib/docker/cli-plugins/docker-compose
+          chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+
+          # A little swap keeps image builds comfortable on small instances.
+          dd if=/dev/zero of=/swapfile bs=1M count=2048
+          chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+          echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+          # --- every boot: point the room's DNS name at this boot's address ---
+          cat > /var/lib/cloud/scripts/per-boot/10-soundscape-dns.sh <<'SCRIPT'
+          #!/bin/bash
+          set -euo pipefail
+          token=$(curl -sX PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+          ip=$(curl -s -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/public-ipv4)
+          aws route53 change-resource-record-sets --hosted-zone-id ${HostedZoneId} --change-batch "{
+            \"Changes\": [{\"Action\": \"UPSERT\", \"ResourceRecordSet\": {
+              \"Name\": \"${RoomHostname}\", \"Type\": \"A\", \"TTL\": 30,
+              \"ResourceRecords\": [{\"Value\": \"$ip\"}]}}]}"
+          SCRIPT
+          chmod +x /var/lib/cloud/scripts/per-boot/10-soundscape-dns.sh
+          /var/lib/cloud/scripts/per-boot/10-soundscape-dns.sh
+
+          # --- deploy: pull, refresh secrets, rebuild, restart ---
+          git clone "${GitRepository}" /opt/soundscape
+          cat > /usr/local/bin/soundscape-deploy <<'SCRIPT'
+          #!/bin/bash
+          set -euo pipefail
+          cd /opt/soundscape
+          ref="${GitRef}"
+          if [ "$#" -gt 0 ]; then ref="$1"; fi
+          git fetch --tags origin
+          git checkout "$ref"
+          git pull --ff-only origin "$ref" || true
+
+          param() {
+            aws ssm get-parameter --region ${AWS::Region} --with-decryption \
+              --name "${ParameterPrefix}/$1" --query Parameter.Value --output text
+          }
+          umask 077
+          cat > .env <<ENV
+          DISCORD_TOKEN=$(param discord-token)
+          CLIENT_ID=$(param client-id)
+          CLIENT_SECRET=$(param client-secret)
+          INTERNAL_SECRET=$(param internal-secret)
+          PUBLIC_HOSTNAME=${RoomHostname}
+          ENTRY_URL=https://${EntryHostname}
+          ENV
+          docker compose -f docker-compose.yml -f deploy/aws/compose.aws.yml up -d --build --remove-orphans
+          docker image prune -f
+          SCRIPT
+          chmod +x /usr/local/bin/soundscape-deploy
+
+          # --- idle timer: switch off when nobody is listening or watching ---
+          cat > /usr/local/bin/soundscape-idle <<'SCRIPT'
+          #!/bin/bash
+          set -uo pipefail
+          limit=$(( ${IdleMinutes} * 60 ))
+          [ "$limit" -gt 0 ] || exit 0
+          up=$(cut -d. -f1 /proc/uptime)
+          [ "$up" -gt "$limit" ] || exit 0
+          # Never switch off in the middle of a build or deploy.
+          pgrep -f 'soundscape-deploy|docker.*build' >/dev/null && exit 0
+
+          secret=$(grep '^INTERNAL_SECRET=' /opt/soundscape/.env | cut -d= -f2-)
+          status=$(curl -sf --max-time 5 -H "X-Internal-Secret: $secret" http://127.0.0.1:8080/internal/idle)
+          if [ -z "$status" ]; then
+            # The app is not answering. Give it 45 minutes, then stop paying for it.
+            [ "$up" -gt 2700 ] && shutdown -h now
+            exit 0
+          fi
+
+          busy=$(echo "$status" | grep -o '"busy":[a-z]*' | cut -d: -f2)
+          idle=$(echo "$status" | grep -o '"idleSeconds":[0-9]*' | cut -d: -f2)
+          if [ "$busy" = "false" ] && [ "$idle" -gt "$limit" ]; then
+            logger "soundscape idle for $idle seconds, shutting down"
+            shutdown -h now
+          fi
+          SCRIPT
+          chmod +x /usr/local/bin/soundscape-idle
+          cat > /etc/systemd/system/soundscape-idle.service <<'UNIT'
+          [Unit]
+          Description=Switch the instance off when Soundscape is idle
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/local/bin/soundscape-idle
+          UNIT
+          cat > /etc/systemd/system/soundscape-idle.timer <<'UNIT'
+          [Unit]
+          Description=Check whether Soundscape is idle
+          [Timer]
+          OnBootSec=2min
+          OnUnitActiveSec=1min
+          [Install]
+          WantedBy=timers.target
+          UNIT
+          systemctl daemon-reload
+          systemctl enable --now soundscape-idle.timer
+
+          /usr/local/bin/soundscape-deploy
+
+  # ---------------------------------------------------------------- wake
+  WakeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: soundscape-wake
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: '*'
+              - Effect: Allow
+                Action: ec2:StartInstances
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-wake
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParameterPrefix}/public-key
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ParameterPrefix}/internal-secret
+
+  WakeFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-wake
+      Description: Receives Discord interactions and starts the Soundscape instance on demand.
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      Code: ./wake
+      MemorySize: 256
+      # Long enough for the hand-over invocation to wait out a cold boot.
+      Timeout: 300
+      Role: !GetAtt WakeRole.Arn
+      Environment:
+        Variables:
+          INSTANCE_ID: !Ref Instance
+          ROOM_HOSTNAME: !Ref RoomHostname
+          PARAMETER_PREFIX: !Ref ParameterPrefix
+
+  WakeAsyncConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref WakeFunction
+      Qualifier: $LATEST
+      # A hand-over that failed is not worth repeating minutes later.
+      MaximumRetryAttempts: 0
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub ${AWS::StackName}-entry
+      ProtocolType: HTTP
+
+  ApiIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt WakeFunction.Arn
+      PayloadFormatVersion: '2.0'
+
+  ApiRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Api
+      RouteKey: $default
+      Target: !Sub integrations/${ApiIntegration}
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 40
+        ThrottlingRateLimit: 20
+
+  ApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref WakeFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*
+
+  EntryCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref EntryHostname
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref EntryHostname
+          HostedZoneId: !Ref HostedZoneId
+
+  EntryDomain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Properties:
+      DomainName: !Ref EntryHostname
+      DomainNameConfigurations:
+        - CertificateArn: !Ref EntryCertificate
+          EndpointType: REGIONAL
+
+  EntryMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    DependsOn: ApiStage
+    Properties:
+      ApiId: !Ref Api
+      DomainName: !Ref EntryDomain
+      Stage: $default
+
+  EntryRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref EntryHostname
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt EntryDomain.RegionalDomainName
+        HostedZoneId: !GetAtt EntryDomain.RegionalHostedZoneId
+
+  # ------------------------------------------------------------- backups
+  BackupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: dlm.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole
+
+  WeeklySnapshots:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: Weekly snapshot of the Soundscape volume, four kept
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt BackupRole.Arn
+      PolicyDetails:
+        ResourceTypes: [INSTANCE]
+        TargetTags: [{ Key: Backup, Value: soundscape }]
+        Schedules:
+          - Name: weekly
+            CreateRule: { CronExpression: 'cron(0 9 ? * MON *)' }
+            RetainRule: { Count: 4 }
+            CopyTags: true
+
+Outputs:
+  EntryUrl:
+    Description: Share this. It wakes the server if needed, then opens the control room.
+    Value: !Sub https://${EntryHostname}
+  InteractionsEndpointUrl:
+    Description: Paste into the Discord developer portal under General Information.
+    Value: !Sub https://${EntryHostname}/discord/interactions
+  OAuthRedirect:
+    Description: Add under OAuth2 -> Redirects in the Discord developer portal.
+    Value: !Sub https://${RoomHostname}/auth/callback
+  InstanceId:
+    Value: !Ref Instance
+  UpdateCommand:
+    Description: Rolls out the latest commit (start the instance first if it is off).
+    Value: !Sub >-
+      aws ssm send-command --instance-ids ${Instance} --document-name AWS-RunShellScript
+      --parameters commands=/usr/local/bin/soundscape-deploy

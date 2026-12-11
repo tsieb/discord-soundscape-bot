@@ -2,65 +2,45 @@
 
 ## Vision
 
-A lightweight Discord bot that joins voice channels and plays random sounds at
+A hosted Discord bot that joins voice channels and plays random sounds at
 unpredictable intervals, recreating the experience of those YouTube videos where
 unexpected sounds punctuate long stretches of silence. The result is an ambient,
 surprising, sometimes hilarious soundscape for voice chat participants.
 
 ## Goals
 
-- **Voice channel presence** - Bot joins a VC and plays random sound clips from
-  a local library at random intervals within a configurable range.
-- **User control** - Discord slash commands to start/stop, configure timing and
-  volume, and manage the sound library.
-- **Extensible sound library** - Ship with a generated starter pack of sounds;
-  users can add their own by dropping files into a directory or uploading via
-  Discord.
-- **Low local footprint** - Runs on a single machine with minimal resource
-  usage (~50-80 MB RAM). No database, no cloud dependencies beyond the Discord
-  gateway.
-- **Simple setup** - Clone, install, add a bot token, run. Minimal external
-  dependencies (Node.js + FFmpeg).
+- **Voice channel presence** - The bot joins a voice channel and plays looping
+  beds and randomly timed one-off sounds.
+- **Anyone can run it** - A hosted service that any server can invite. Every
+  control is available to the people in that server, not just the host: slash
+  commands, a button panel in Discord, and a web control room.
+- **Per-server everything** - Each server has its own sound library, scenes,
+  mix, pace and permissions, with a built-in starter pack so it works at once.
+- **Unattended** - Runs in the cloud, survives restarts, leaves empty channels.
+- **Small** - One process, one SQLite file, one container.
 
 ## Non-Goals
 
 - Music playback, queuing, or streaming from YouTube/Spotify/etc.
-- Web dashboard or admin panel.
-- Database backend (SQLite, Postgres, etc.).
-- Multi-shard or large-scale deployment.
-- Audio recording or voice activity detection.
-- Scheduled playlists or time-of-day awareness (stretch goal at best).
-
-## Core Features
-
-| # | Feature                     | Description                                                     |
-|---|-----------------------------|-----------------------------------------------------------------|
-| 1 | Voice join/leave            | Bot joins the invoking user's VC and leaves on command or empty. |
-| 2 | Random sound loop           | Plays a random sound, waits a random interval, repeats.         |
-| 3 | Configurable timing         | Min and max seconds between sounds, adjustable per guild.       |
-| 4 | Volume control              | Adjustable playback volume (inline volume transform).           |
-| 5 | Sound library browse        | List available sounds, see count and categories.                |
-| 6 | Sound upload                | Upload new sounds via Discord file attachment.                  |
-| 7 | Sound removal               | Remove sounds by name.                                          |
-| 8 | Session status              | Show what the bot is doing: channel, next sound ETA, config.    |
-| 9 | Starter sound pack          | Generated set of basic sounds so the bot works out of the box.  |
+- Recording, voice activity detection, or reading message content.
+- Sharding or running more than one copy. If it ever needs that, the voice
+  sessions and SQLite store are the parts to revisit.
 
 ## User Experience
 
-1. User invites the bot to their Discord server.
-2. User joins a voice channel.
-3. `/join` - Bot enters the user's voice channel.
-4. `/start` - Bot begins the random sound loop with default settings.
-5. `/config min_interval:60 max_interval:300` - Adjust timing.
-6. `/sounds list` - Browse available sounds.
-7. `/sounds add` (with file attachment) - Upload a new sound.
-8. `/stop` - Pause the loop. `/start` resumes.
-9. `/leave` - Bot disconnects from voice.
+1. An admin adds the bot from the control room or an invite link.
+2. Someone joins a voice channel and types `/play`.
+3. `/soundscape` posts a panel: play/pause, volume, scene, pace, soundboard,
+   and a link to the control room.
+4. In the control room they switch scenes, move sliders, upload sounds and
+   draw the pace curve. Changes are heard immediately and show up for
+   everyone else watching.
+5. When everyone leaves, so does the bot.
 
 ## Success Criteria
 
-- Bot connects to a voice channel and plays sounds without manual intervention.
-- Random intervals feel genuinely unpredictable (uniform random distribution).
-- Adding new sounds requires zero code changes.
-- Full cold start to operational in under 5 seconds.
-- Idle memory usage under 100 MB.
+- A stranger can add the bot to a server and have sound playing in under a
+  minute without reading documentation.
+- Nothing can only be done by the person hosting it.
+- A deploy or crash is not noticed by listeners beyond a short gap.
+- Adding sounds needs no code changes and no access to the host.

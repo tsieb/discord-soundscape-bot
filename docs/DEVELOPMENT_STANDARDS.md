@@ -27,13 +27,14 @@
 
 ## Project Structure
 
-- **`src/commands/`** - One file per slash command (or command group). Each
-  exports a command definition object and an execute function.
-- **`src/services/`** - Business logic. Services are plain classes or modules,
-  not singletons. Instantiated in `index.ts` and passed where needed via
-  constructor injection.
-- **`src/types/`** - Shared interfaces and type definitions.
-- **`src/util/`** - Pure utility functions with no side effects.
+See the directory map in `ARCHITECTURE.md`. The rules that matter:
+
+- **`src/core/` and `src/domain/` never import discord.js or express.** They
+  talk to Discord through the `DiscordDirectory` and `VoiceGateway`
+  interfaces.
+- **Every user action is a method on `SoundscapeService`.** Discord and web
+  code translate and render; they do not contain rules.
+- Services are plain classes wired in `src/index.ts`. No singletons.
 
 ## Dependency Injection (Lightweight)
 
@@ -92,25 +93,16 @@ class SessionManager {
 
 ## Environment Configuration
 
-All runtime configuration via environment variables (loaded from `.env`):
+All runtime configuration comes from environment variables, read once in
+`src/config.ts`. `.env.example` is the reference list; keep it in step with
+`loadConfig`. `npm run dev` and `npm start` load `.env` if it exists.
 
-| Variable            | Required | Description                          | Default |
-|---------------------|----------|--------------------------------------|---------|
-| `DISCORD_TOKEN`     | Yes      | Bot token from Discord Dev Portal.   | -       |
-| `CLIENT_ID`         | Yes      | Bot application client ID.           | -       |
-| `GUILD_ID`          | No       | Dev guild for instant command deploy. | -      |
-| `DEFAULT_MIN_INTERVAL` | No   | Default min seconds between sounds.  | 30      |
-| `DEFAULT_MAX_INTERVAL` | No   | Default max seconds between sounds.  | 300     |
-| `DEFAULT_VOLUME`    | No       | Default volume (0.0 - 1.0).          | 0.5     |
-| `LOG_LEVEL`         | No       | Logging verbosity.                   | info    |
-| `SOUNDS_DIR`        | No       | Path to sounds directory.            | ./sounds|
-| `DATA_DIR`          | No       | Path to data directory.              | ./data  |
+## Testing
 
-## Testing Strategy (Post-MVP)
-
-For MVP, manual testing is sufficient given the interactive nature of the bot.
-Post-MVP considerations:
-- Unit tests for pure logic: `Scheduler` timing calculations, `SoundLibrary`
-  file filtering, `ConfigService` validation.
-- Integration tests can mock the Discord client.
-- Framework: Vitest (fast, TypeScript-native, compatible with Node.js).
+- Vitest. `npm test` must pass before merging, along with `npm run lint` and
+  `npm run typecheck`.
+- Test behaviour through `SoundscapeService` or the HTTP API where possible,
+  using `tests/helpers/harness.ts` (in-memory database, demo directory, fake
+  decoder). Reserve unit tests for pure logic such as pace curves and the
+  mixer.
+- Nothing in the suite may contact Discord.

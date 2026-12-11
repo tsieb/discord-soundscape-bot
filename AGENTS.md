@@ -236,7 +236,8 @@ npm run build            # Compile TypeScript to dist/
 npm start                # Run compiled JavaScript
 npm run lint             # Run ESLint
 npm run format           # Run Prettier
-npm run deploy           # Register slash commands with Discord
+npm run demo             # Run the control room with no Discord connection
+npm test                 # Run the test suite (commands register themselves on start)
 
 # Git workflow for an epic
 git checkout main && git pull origin main

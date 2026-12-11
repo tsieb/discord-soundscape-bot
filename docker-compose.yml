@@ -1,0 +1,33 @@
+# Soundscape plus an HTTPS front door. Needs a .env file (see .env.example)
+# and a DNS name pointing at this machine in PUBLIC_HOSTNAME.
+services:
+  soundscape:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PUBLIC_URL: https://${PUBLIC_HOSTNAME:?Set PUBLIC_HOSTNAME in .env}
+    volumes:
+      - soundscape-data:/data
+    # Give playback a few seconds to save its place before a restart.
+    stop_grace_period: 15s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - soundscape
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    # Caddy fetches and renews the TLS certificate by itself.
+    command: caddy reverse-proxy --from ${PUBLIC_HOSTNAME} --to soundscape:8080
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  soundscape-data:
+  caddy-data:
+  caddy-config:

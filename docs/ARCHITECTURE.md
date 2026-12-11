@@ -1,192 +1,145 @@
 # Architecture
 
-## Tech Stack
-
-| Layer            | Choice                          | Rationale                                                        |
-|------------------|---------------------------------|------------------------------------------------------------------|
-| Runtime          | Node.js 20+ (LTS)              | Mature, excellent Discord library support, async-native.         |
-| Language         | TypeScript 5.x (strict mode)   | Type safety, better DX, catches bugs at compile time.            |
-| Discord library  | discord.js v14                  | Industry standard, best voice support, active maintenance.       |
-| Voice            | @discordjs/voice 0.18+         | Official voice library for discord.js, handles opus/encryption.  |
-| Audio processing | FFmpeg (external binary)        | Universal codec support, transcodes any format to opus.          |
-| Encryption       | sodium-native                   | Required by @discordjs/voice for voice encryption.               |
-| Dev runner       | tsx                             | Fast TypeScript execution for development, zero config.          |
-| Build            | tsc                             | Standard TypeScript compiler for production builds.              |
-| Linting          | ESLint 9 (flat config)          | Modern config format, @typescript-eslint for TS rules.           |
-| Formatting       | Prettier                        | Consistent code style, no debates.                               |
-| Env config       | dotenv                          | Load .env file for bot token and settings.                       |
-| Persistence      | JSON files                      | No database needed - guild config stored as plain JSON.          |
-| Package manager  | npm                             | Ships with Node.js, no extra install step.                       |
-
-### Why Not...
-
-- **Python / discord.py** - Voice dependencies (PyNaCl, opus) are finicky on
-  Windows. TypeScript offers better type safety for a structured project.
-- **Rust / serenity** - Excellent footprint but voice support (songbird) has a
-  steeper learning curve. Overkill for a personal bot.
-- **Bun** - Faster runtime but native module compatibility (@discordjs/voice
-  depends on sodium-native and opus bindings) is not yet reliable.
-
-## System Architecture
+Soundscape is one Node process that is both a Discord bot and a web server.
+Everything a person can do goes through a single class, `SoundscapeService`,
+so slash commands, panel buttons and the web control room cannot drift apart.
 
 ```
-┌─────────────────────────────────────────────────┐
-│                 Discord Gateway                  │
-└────────────────────┬────────────────────────────┘
-                     │
-┌────────────────────▼────────────────────────────┐
-│              Bot Client (discord.js)             │
-│                                                  │
-│  ┌──────────────────┐  ┌──────────────────────┐ │
-│  │  Command Router   │  │   Event Handler      │ │
-│  │  (slash commands) │  │  (ready, voiceState)  │ │
-│  └────────┬─────────┘  └──────────┬───────────┘ │
-│           │                       │              │
-│  ┌────────▼───────────────────────▼───────────┐ │
-│  │           Session Manager                   │ │
-│  │   (per-guild state: connection + scheduler) │ │
-│  └──┬──────────────┬────────────────────┬─────┘ │
-│     │              │                    │        │
-│  ┌──▼───────┐  ┌───▼──────────┐  ┌─────▼─────┐ │
-│  │ Voice    │  │  Scheduler   │  │  Config   │ │
-│  │ Manager  │  │  (random     │  │  Service  │ │
-│  │ (join,   │  │   interval   │  │  (guild   │ │
-│  │  leave,  │  │   timer)     │  │   prefs)  │ │
-│  │  play)   │  │              │  │           │ │
-│  └──┬───────┘  └──────────────┘  └───────────┘ │
-│     │                                           │
-│  ┌──▼──────────────────────────────────────┐    │
-│  │         Audio Player                     │   │
-│  │  (@discordjs/voice AudioPlayer           │   │
-│  │   + createAudioResource from file)       │   │
-│  └──┬──────────────────────────────────────┘    │
-│     │                                           │
-│  ┌──▼──────────────────────────────────────┐    │
-│  │         Sound Library                    │   │
-│  │  (scans sounds/ directory, random pick)  │   │
-│  └─────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────┘
-                     │
-┌────────────────────▼────────────────────────────┐
-│                 File System                      │
-│                                                  │
-│  sounds/              Sound files (.mp3/.wav/.ogg)│
-│  data/config.json     Guild configuration         │
-│  .env                 Bot token + defaults        │
-└─────────────────────────────────────────────────┘
+ Discord gateway                         Browser
+      │                                     │
+┌─────▼────────────────┐        ┌───────────▼───────────────┐
+│ src/discord          │        │ src/web                   │
+│  commands/  render   │        │  auth (Discord OAuth)     │
+│  interactions        │        │  server (REST + SSE)      │
+│  panel-manager       │        │  public/ (control room)   │
+└─────┬────────────────┘        └───────────┬───────────────┘
+      │        same calls, same Actor        │
+      └────────────────┬─────────────────────┘
+               ┌───────▼────────────────┐
+               │ core/SoundscapeService │  permissions, scenes, mix,
+               │   emits `change`       │  transport, lifecycle
+               └───┬───────────┬────────┘
+                   │           │
+      ┌────────────▼──┐   ┌────▼──────────────┐
+      │ GuildSession  │   │ store/ (SQLite)   │
+      │ timeline+beds │   │ library/ (sounds) │
+      └──────┬────────┘   └───────────────────┘
+      ┌──────▼────────┐
+      │ audio/Mixer   │◄─ audio/decoder (FFmpeg → PCM)
+      └──────┬────────┘
+      ┌──────▼────────┐
+      │ audio/voice   │──► Discord voice
+      └───────────────┘
 ```
 
-## Directory Structure
+## Directory map
 
-```
-discord-soundscape-bot/
-├── src/
-│   ├── index.ts                 # Entry point: load env, create client, login
-│   ├── client.ts                # Discord.js client setup, event wiring
-│   ├── commands/
-│   │   ├── index.ts             # Command registry and deploy logic
-│   │   ├── join.ts              # /join command
-│   │   ├── leave.ts            # /leave command
-│   │   ├── start.ts             # /start command
-│   │   ├── stop.ts              # /stop command
-│   │   ├── status.ts            # /status command
-│   │   ├── config.ts            # /config command
-│   │   └── sounds.ts            # /sounds subcommands (list, add, remove)
-│   ├── services/
-│   │   ├── session-manager.ts   # Per-guild session lifecycle
-│   │   ├── scheduler.ts         # Random interval timer
-│   │   ├── sound-library.ts     # File-based sound collection
-│   │   ├── audio-player.ts      # Voice connection + audio resource playback
-│   │   └── config-service.ts    # Guild config load/save (JSON)
-│   ├── types/
-│   │   └── index.ts             # Shared TypeScript interfaces
-│   └── util/
-│       └── logger.ts            # Simple console logger with prefixes
-├── sounds/                      # Sound files (user-managed)
-│   └── .gitkeep
-├── data/                        # Runtime data (git-ignored)
-│   └── .gitkeep
-├── scripts/
-│   └── generate-sounds.ts       # Generate starter sound pack via FFmpeg
-├── docs/                        # Project documentation
-├── initiatives/                 # Project planning documents
-├── .env.example                 # Template for required env vars
-├── .gitignore
-├── package.json
-├── tsconfig.json
-├── eslint.config.js
-├── .prettierrc
-├── CLAUDE.md
-└── README.md
-```
+| Path | What lives there |
+|---|---|
+| `src/index.ts` | Composition root. Builds everything, wires shutdown. |
+| `src/config.ts` | Environment → typed `AppConfig`. The only place `process.env` is read. |
+| `src/types.ts` | Shared data shapes. |
+| `src/domain/` | Pure rules: pace curves, permission levels. No I/O. |
+| `src/core/` | `SoundscapeService`, `GuildSession`, the `DiscordDirectory` interface, demo directory. |
+| `src/audio/` | PCM mixer, FFmpeg decoder, upload conversion, voice connections. |
+| `src/library/` | Starter pack definition, built-in scenes, per-server sound library. |
+| `src/store/` | SQLite schema and queries. |
+| `src/discord/` | Client wiring, commands, message rendering, the self-updating panel. |
+| `src/web/` | Express server, OAuth sessions, live event stream, static control room. |
+| `scripts/` | Starter-pack renderer, version 1 importer, build helper. |
+| `deploy/` | CloudFormation template. |
 
-## Key Design Decisions
+## Decisions worth knowing
 
-### 1. File-Based Sound Library (No Database)
+### One control surface
 
-Sounds are plain audio files in `sounds/`. The `SoundLibrary` service scans
-this directory at startup and watches for changes. This means:
-- Adding sounds = drop a file in the folder (or use `/sounds add`).
-- No migration scripts, no schema, no ORM.
-- Trade-off: no metadata beyond filename. Category can be inferred from
-  subdirectory structure (e.g., `sounds/funny/`, `sounds/scary/`).
+`SoundscapeService` takes an `Actor` (user, display name, access level) on
+every mutating call and checks it there. The Discord and web layers only
+translate: they build an `Actor`, call a method, and render the result. User
+mistakes are thrown as errors whose message is written for the person
+(`ControlError`, `PermissionError`, `LibraryError`, `MediaError`,
+`VoiceJoinError`); `isUserError` tells the edges which messages are safe to
+show.
 
-### 2. Per-Guild Sessions (In-Memory)
+After every change the service emits `change` with a scope (`session`,
+`settings`, `sounds`, `sound`, `scenes`, `played`). The panel manager and the
+web event stream both listen to it, which is how a slider moved in a browser
+updates the panel in Discord and every other open tab.
 
-Each guild where the bot is active gets a `Session` object holding:
-- The voice connection
-- The audio player
-- The scheduler timer reference
-- Current configuration snapshot
+### One timeline, weighted picks
 
-Sessions are stored in a `Map<string, Session>` in memory. They are ephemeral -
-if the bot restarts, users just `/join` and `/start` again. Guild *config* is
-persisted to `data/config.json` so preferences survive restarts.
+Each server has a single timeline. After a sound finishes, the next gap is
+drawn from the server's pace curve (`domain/pace.ts`, inverse-CDF sampling of
+a piecewise-linear density). When the gap is over, one enabled one-shot is
+picked at random, weighted by its frequency, never the same one twice running.
+Adding sounds therefore changes *what* plays, not *how often*.
 
-### 3. Random Interval Strategy
+Version 1 ran one independent timer per sound, so a bigger library meant a
+busier channel and overlapping sounds were dropped.
 
-After each sound plays, the next interval is calculated as:
-```
-delay = minInterval + Math.random() * (maxInterval - minInterval)
-```
-This gives a uniform distribution between min and max. A simple `setTimeout`
-schedules the next play. No cron, no complex timer library needed.
+### A real mixer
 
-### 4. Audio Pipeline
+`audio/mixer.ts` sums any number of 48 kHz stereo PCM voices in 20 ms frames,
+with per-voice gain ramps (fades) and a smoothed master gain. That is what
+lets beds loop under timeline sounds, soundboard hits overlap, and volume
+changes take effect mid-sound. The mixer only opens an output stream while
+something is sounding, so the bot is silent (and not shown as speaking)
+between sounds. Voices are fed by FFmpeg child processes with backpressure.
 
-```
-Sound file (.mp3/.wav/.ogg)
-  → createAudioResource() (uses FFmpeg via prism-media)
-  → AudioPlayer.play()
-  → VoiceConnection subscription
-  → Discord voice channel
-```
+### Per-server everything
 
-`@discordjs/voice` handles opus encoding and encryption automatically.
-`createAudioResource` accepts a file path and uses FFmpeg to transcode to
-opus in real-time. The inline volume transform is enabled for volume control.
+Built-in sounds (`b:<slug>` keys) are shared and read-only. Uploads
+(`g:<id>` keys) belong to one server and live in `DATA_DIR/sounds/<server>/`.
+The mix (on/off, volume, frequency per sound), scenes, settings, play counts
+and the panel reference are all keyed by server in SQLite. Uploads are
+validated with ffprobe against a container allowlist and re-encoded to
+Ogg/Opus before they are kept, so nothing a stranger uploaded is ever handed
+to the decoder as-is.
 
-### 5. Slash Commands Over Prefix Commands
+### Discord behind an interface
 
-Discord is deprecating message content intent for unverified bots. Slash
-commands are the modern standard - they provide auto-complete, validation,
-and don't require the message content privileged intent.
+The core never imports discord.js. It sees `DiscordDirectory` (servers,
+members, channels, roles) and `VoiceGateway` (join, play a stream). Real
+implementations read the gateway cache; `DemoDirectory` and `NullVoiceGateway`
+stand in for tests and `npm run demo`.
 
-## External Dependencies
+Member roles are fetched over REST with a 30-second cache, because role
+updates are only pushed to bots holding a privileged intent, and this bot asks
+for none (`Guilds` and `GuildVoiceStates` only).
 
-| Dependency     | Type     | Notes                                           |
-|----------------|----------|-------------------------------------------------|
-| FFmpeg         | Binary   | Must be installed on the host. Required for any audio playback. |
-| Discord Bot    | API      | Requires a bot application and token from Discord Developer Portal. |
-| Node.js 20+   | Runtime  | LTS version for stability and native fetch.      |
+### Unattended operation
 
-## Resource Expectations
+- Open voice sessions are written to SQLite. On start the bot rejoins the
+  ones that still have listeners (or are set to stay) and resumes playback.
+- When the last person leaves, a timer starts; the bot leaves after
+  `ALONE_TIMEOUT_MINUTES` unless the server chose "stay".
+- Slash commands are registered on every start, so a deploy is the whole
+  release process.
 
-| Metric                | Expected Value       |
-|-----------------------|----------------------|
-| Idle memory           | ~40-60 MB            |
-| Active (1 guild)      | ~60-80 MB            |
-| CPU (idle)            | < 1%                 |
-| CPU (playing sound)   | Brief spike ~5-10%   |
-| Disk (excluding sounds)| < 5 MB              |
-| Network               | Minimal (voice UDP)  |
+### On-demand hosting
+
+With `INTERNAL_SECRET` set, interactions arrive over HTTP from the wake Lambda
+(`deploy/aws/wake/`) rather than the gateway. `Bot.ingestInteraction` feeds
+them into discord.js, which builds the usual interaction objects, so the
+commands do not know the difference. Interactions that arrived while the
+instance was booting were already answered with "thinking…" by the Lambda;
+`adoptDeferred` makes their first reply edit that response. `/internal/idle`
+reports whether anything is in use, which the host's shutdown timer polls.
+
+### Web security
+
+- Login is Discord OAuth (`identify guilds`). The session cookie is HttpOnly,
+  SameSite=Lax, Secure on HTTPS; only its SHA-256 is stored.
+- Access to a server's API is decided by asking Discord for that member, not
+  by trusting the OAuth server list.
+- State-changing requests must carry an `X-Soundscape` header and, if an
+  `Origin` is present, match `PUBLIC_URL`. No CORS is granted.
+- A strict Content-Security-Policy; fonts and scripts are self-hosted.
+
+## Testing
+
+`npm test` runs Vitest. The service and web suites run the real service,
+store (in-memory SQLite), mixer and sessions against the demo directory, a
+null voice link and a fake decoder. `tests/audio-integration.test.ts` runs
+real FFmpeg through the mixer into the Opus encoder and is skipped where
+FFmpeg is missing. Nothing in the suite talks to Discord.

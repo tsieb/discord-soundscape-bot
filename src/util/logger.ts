@@ -18,6 +18,11 @@ export const warn = (message: string): void => {
 };
 
 export const error = (message: string, err?: unknown): void => {
+  if (err === undefined) {
+    console.error(formatLogMessage('ERROR', message));
+    return;
+  }
+
   console.error(formatLogMessage('ERROR', message), err);
 };
 
