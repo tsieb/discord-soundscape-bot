@@ -428,9 +428,7 @@ export class SoundscapeService extends EventEmitter<ServiceEvents> {
     const hint = options.channelId ?? null;
     if (session === undefined) {
       if (hint === null) {
-        throw new ControlError(
-          'Join a voice channel first so I know where to play.',
-        );
+        throw new ControlError('Join a voice channel first, then try again.');
       }
 
       session = await this.connectTo(guildId, hint);
@@ -507,7 +505,9 @@ export class SoundscapeService extends EventEmitter<ServiceEvents> {
 
     const now = Date.now();
     if (now - (this.lastFireAt.get(guildId) ?? 0) < FIRE_COOLDOWN_MS) {
-      throw new ControlError('Easy. One sound at a time.');
+      throw new ControlError(
+        'Sounds can only be played one at a time. Try again in a moment.',
+      );
     }
     this.lastFireAt.set(guildId, now);
 
@@ -515,7 +515,7 @@ export class SoundscapeService extends EventEmitter<ServiceEvents> {
     if (session === undefined) {
       if (channelId === null) {
         throw new ControlError(
-          'I am not in a voice channel. Join one and press play first.',
+          'The bot is not in a voice channel. Join one and use /play first.',
         );
       }
 
@@ -526,7 +526,7 @@ export class SoundscapeService extends EventEmitter<ServiceEvents> {
     const event = session.fire(sound, mix.volume, actor.name);
     if (event === null) {
       throw new ControlError(
-        'That is a lot of sounds at once. Give it a second.',
+        'Too many sounds are playing at once. Try again in a moment.',
       );
     }
 

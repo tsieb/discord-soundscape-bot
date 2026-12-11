@@ -212,7 +212,7 @@ const topbar = () => {
     </header>
     ${
       me.demo
-        ? '<div class="banner">Demo mode. Nothing here reaches Discord, and the audio plays to nobody.</div>'
+        ? '<div class="banner">Demo mode. Not connected to Discord; audio is not sent anywhere.</div>'
         : ''
     }`;
 };
@@ -239,11 +239,11 @@ const renderLanding = () => {
     <div class="landing-wrap">
       <main class="landing">
         <div>
-          <h1>Sound for the silence in your voice channel.</h1>
+          <h1>Ambient sound for Discord voice channels</h1>
           <p class="lede">
-            Soundscape sits in a Discord voice channel and plays looping
-            background beds, plus single sounds that land when nobody expects
-            them. You choose the mood, the pace and the sounds.
+            A Discord bot that plays looping background ambience and random
+            one-off sounds in a voice channel. This site is its mixer: choose
+            which sounds play, how loud, and how often.
           </p>
           <div class="actions">
             <a class="btn btn-primary" href="/auth/login?next=${encodeURIComponent(location.pathname)}">Log in with Discord</a>
@@ -252,9 +252,9 @@ const renderLanding = () => {
           ${failed ? '<p class="lede small">The Discord login did not finish. Try it again.</p>' : ''}
         </div>
         <ol class="how">
-          <li><div><strong>Add it to your server</strong>It asks only to see channels, connect and speak.</div></li>
-          <li><div><strong>Join a voice channel and type /play</strong>It starts with long silences and sudden sounds.</div></li>
-          <li><div><strong>Open this control room</strong>Switch scenes, mix sounds, upload your own, and draw the pace.</div></li>
+          <li><div><strong>Add the bot to your server</strong>It needs permission to view channels, connect and speak.</div></li>
+          <li><div><strong>Join a voice channel and use /play</strong>The bot joins and starts playing.</div></li>
+          <li><div><strong>Log in here to adjust it</strong>Switch scenes, set volumes, upload sounds and change the pace.</div></li>
         </ol>
       </main>
     </div>`;

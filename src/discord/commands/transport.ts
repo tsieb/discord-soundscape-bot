@@ -91,7 +91,7 @@ export const pauseCommand: Command = {
     .setContexts(guildOnly),
   run: async ({ interaction, guildId, actor, context }) => {
     context.service.pause(guildId, actor);
-    await interaction.reply('⏸️ Paused. `/play` picks it back up.');
+    await interaction.reply('⏸️ Paused. Use `/play` to resume.');
   },
 };
 

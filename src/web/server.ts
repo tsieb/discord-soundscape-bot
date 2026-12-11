@@ -214,7 +214,7 @@ export const createWebServer = (dependencies: WebDependencies): WebServer => {
     if (bucket === undefined || now - bucket.windowStart > 60_000) {
       mutationCounts.set(key, { windowStart: now, count: 1 });
     } else if ((bucket.count += 1) > MUTATIONS_PER_MINUTE) {
-      next(new HttpError(429, 'Slow down a little. Try again in a minute.'));
+      next(new HttpError(429, 'Too many requests. Try again in a minute.'));
       return;
     }
 

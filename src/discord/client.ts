@@ -65,14 +65,16 @@ const welcome = async (guild: Guild, config: AppConfig): Promise<void> => {
     embeds: [
       new EmbedBuilder()
         .setColor(COLOR.live)
-        .setTitle('Soundscape is here')
+        .setTitle(`Thanks for adding ${guild.client.user.username}`)
         .setDescription(
           [
-            'Join a voice channel and type `/play`. I will fill it with sound.',
-            '`/soundscape` puts every control on one panel, and the control room has the sliders:',
-            controlRoomUrl(config.entryUrl, guild.id),
+            'This bot plays background ambience and random one-off sounds in a voice channel.',
             '',
-            'Admins: `/settings` decides who can control me and who can upload sounds. Right now everyone can control, and only admins can upload.',
+            '**To start:** join a voice channel and use `/play`.',
+            '**Controls:** `/soundscape` posts a panel with play, pause, volume and scenes.',
+            `**Web mixer:** ${controlRoomUrl(config.entryUrl, guild.id)}`,
+            '',
+            'By default anyone can control the bot and only admins can upload sounds. Admins can change this with `/settings`.',
           ].join('\n'),
         ),
     ],

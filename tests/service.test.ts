@@ -227,7 +227,7 @@ describe('firing sounds', () => {
     );
     await h.service.fire(GUILD, dj, 'b:knock');
     await expect(h.service.fire(GUILD, dj, 'b:bell')).rejects.toThrow(
-      /One sound at a time/,
+      /one at a time/,
     );
   });
 });

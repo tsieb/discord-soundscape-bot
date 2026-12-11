@@ -19,7 +19,7 @@ export const PACE_PRESETS: readonly PacePreset[] = [
     name: 'ambient',
     label: 'Ambient',
     description:
-      'Mostly one to four minutes of quiet, with the odd quick pair.',
+      'Usually one to four minutes between sounds, occasionally two close together.',
     points: [
       { t: 0, d: 0.6 },
       { t: 5, d: 1.0 },
@@ -35,7 +35,7 @@ export const PACE_PRESETS: readonly PacePreset[] = [
   {
     name: 'bursty',
     label: 'Bursty',
-    description: 'Sounds arrive in clusters, seconds apart, then a short lull.',
+    description: 'Sounds a few seconds apart, with short breaks.',
     points: [
       { t: 0, d: 2.8 },
       { t: 3, d: 3.4 },
@@ -49,7 +49,7 @@ export const PACE_PRESETS: readonly PacePreset[] = [
   {
     name: 'sparse',
     label: 'Sparse',
-    description: 'Long silences. A sound every five to ten minutes.',
+    description: 'Five to ten minutes between sounds.',
     points: [
       { t: 0, d: 0.02 },
       { t: 30, d: 0.02 },
@@ -64,7 +64,7 @@ export const PACE_PRESETS: readonly PacePreset[] = [
   {
     name: 'heartbeat',
     label: 'Heartbeat',
-    description: 'A steady rhythm: about one sound a minute.',
+    description: 'About one sound a minute, at a regular interval.',
     points: [
       { t: 30, d: 0.05 },
       { t: 45, d: 0.8 },
@@ -76,7 +76,8 @@ export const PACE_PRESETS: readonly PacePreset[] = [
   {
     name: 'steady',
     label: 'Steady',
-    description: 'Evenly spread: anywhere from thirty seconds to five minutes.',
+    description:
+      'Anywhere from thirty seconds to five minutes, equally likely.',
     points: [
       { t: 30, d: 1 },
       { t: 300, d: 1 },

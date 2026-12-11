@@ -195,7 +195,7 @@ const wakePage = (target) => `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Waking Soundscape</title>
+<title>Starting</title>
 <style>
   body { margin: 0; min-height: 100vh; display: grid; place-items: center;
     background: #14242a; color: #e9efec; font: 1rem/1.5 system-ui, sans-serif; }
@@ -209,8 +209,8 @@ const wakePage = (target) => `<!doctype html>
 </head>
 <body>
 <main>
-  <h1>Waking up</h1>
-  <p id="note">Soundscape switches itself off when nobody is using it. Starting it takes about a minute.</p>
+  <h1>Starting the server</h1>
+  <p id="note">The server shuts down when it is not in use. Starting it takes about a minute.</p>
   <div class="bar" role="progressbar" aria-label="Starting"><i id="fill"></i></div>
   <p style="margin-top:1rem"><a id="link" href="${target}" hidden>Open the control room</a></p>
 </main>

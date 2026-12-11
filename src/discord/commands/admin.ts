@@ -39,27 +39,27 @@ export const helpCommand: Command = {
       .setColor(COLOR.live)
       .setTitle('Soundscape')
       .setDescription(
-        'I sit in a voice channel and fill it with sound: background beds that loop, and one-off sounds that land at unpredictable moments.',
+        'Plays looping background ambience and random one-off sounds in a voice channel.',
       )
       .addFields(
         {
-          name: 'Start here',
+          name: 'Getting started',
           value:
-            'Join a voice channel, then `/play`. That is it.\n`/soundscape` opens a panel with every control as a button.',
+            'Join a voice channel and use `/play`.\n`/soundscape` posts a panel with buttons for the main controls.',
         },
         {
-          name: 'Shape it',
+          name: 'Adjusting it',
           value:
-            '`/scene use` switches the whole mood at once\n`/pace` sets how often sounds happen\n`/volume` sets how loud\n`/sounds tune` adjusts a single sound',
+            '`/scene use` switches to a saved mix\n`/pace` sets how often sounds play\n`/volume` sets the overall volume\n`/sounds tune` adjusts a single sound',
         },
         {
-          name: 'Make it yours',
+          name: 'Your own sounds',
           value:
-            '`/sounds add` uploads your own sounds\n`/soundboard` fires any sound on demand\n`/scene save` keeps a mix you like',
+            '`/sounds add` uploads a sound\n`/soundboard` plays any sound on demand\n`/scene save` saves the current mix',
         },
         {
-          name: 'The control room',
-          value: `Sliders, a live view and a pace editor, in your browser:\n${controlRoomUrl(context.config.entryUrl, guildId)}`,
+          name: 'Web mixer',
+          value: `Per-sound volume, uploads and pace settings in your browser:\n${controlRoomUrl(context.config.entryUrl, guildId)}`,
         },
       )
       .setFooter({

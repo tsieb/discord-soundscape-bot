@@ -1,9 +1,7 @@
 # Soundscape
 
-A Discord bot that sits in a voice channel and fills it with sound: looping
-background beds, plus single sounds that land when nobody expects them. It
-comes with a web control room, so nobody needs to memorise commands and
-nobody's PC has to stay on.
+A Discord bot that plays looping background ambience and random one-off
+sounds in a voice channel, with a web mixer for controlling it.
 
 - **One command to start.** Join a voice channel, type `/play`.
 - **One panel to run it.** `/soundscape` posts a message with play/pause,
