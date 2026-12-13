@@ -45,7 +45,7 @@ export const helpCommand: Command = {
         {
           name: 'Getting started',
           value:
-            'Join a voice channel and use `/play`.\n`/soundscape` posts a panel with buttons for the main controls.',
+            'Join a voice channel and use `/start`.\n`/soundscape` posts a panel with buttons for the main controls.',
         },
         {
           name: 'Adjusting it',

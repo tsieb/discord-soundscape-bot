@@ -26,7 +26,7 @@ describe('slash commands', () => {
     const names = COMMANDS.map((command) => command.data.name);
     expect(new Set(names).size).toBe(names.length);
     expect(names).toEqual(
-      expect.arrayContaining(['soundscape', 'play', 'pause', 'leave']),
+      expect.arrayContaining(['soundscape', 'start', 'pause', 'leave']),
     );
     for (const command of COMMANDS) {
       const payload = command.data.toJSON();

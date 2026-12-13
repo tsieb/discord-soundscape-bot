@@ -515,7 +515,7 @@ export class SoundscapeService extends EventEmitter<ServiceEvents> {
     if (session === undefined) {
       if (channelId === null) {
         throw new ControlError(
-          'The bot is not in a voice channel. Join one and use /play first.',
+          'The bot is not in a voice channel. Join one and use /start first.',
         );
       }
 

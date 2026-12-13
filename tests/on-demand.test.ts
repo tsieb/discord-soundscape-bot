@@ -201,7 +201,7 @@ describe('wake function', () => {
     );
 
     expect(
-      internals.holdingResponse({ type: 2, data: { name: 'play' } }),
+      internals.holdingResponse({ type: 2, data: { name: 'start' } }),
     ).toEqual({
       type: 5,
       data: {},

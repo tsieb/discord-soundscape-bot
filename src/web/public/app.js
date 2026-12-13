@@ -253,7 +253,7 @@ const renderLanding = () => {
         </div>
         <ol class="how">
           <li><div><strong>Add the bot to your server</strong>It needs permission to view channels, connect and speak.</div></li>
-          <li><div><strong>Join a voice channel and use /play</strong>The bot joins and starts playing.</div></li>
+          <li><div><strong>Join a voice channel and use /start</strong>The bot joins and starts playing.</div></li>
           <li><div><strong>Log in here to adjust it</strong>Switch scenes, set volumes, upload sounds and change the pace.</div></li>
         </ol>
       </main>

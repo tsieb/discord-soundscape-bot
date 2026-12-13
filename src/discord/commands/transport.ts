@@ -32,9 +32,9 @@ export const soundscapeCommand: Command = {
   },
 };
 
-export const playCommand: Command = {
+export const startCommand: Command = {
   data: new SlashCommandBuilder()
-    .setName('play')
+    .setName('start')
     .setDescription('Join your voice channel and start the soundscape.')
     .setContexts(guildOnly)
     .addStringOption((option) =>
@@ -91,7 +91,7 @@ export const pauseCommand: Command = {
     .setContexts(guildOnly),
   run: async ({ interaction, guildId, actor, context }) => {
     context.service.pause(guildId, actor);
-    await interaction.reply('⏸️ Paused. Use `/play` to resume.');
+    await interaction.reply('⏸️ Paused. Use `/start` to resume.');
   },
 };
 

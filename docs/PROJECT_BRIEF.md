@@ -29,7 +29,7 @@ surprising, sometimes hilarious soundscape for voice chat participants.
 ## User Experience
 
 1. An admin adds the bot from the control room or an invite link.
-2. Someone joins a voice channel and types `/play`.
+2. Someone joins a voice channel and types `/start`.
 3. `/soundscape` posts a panel: play/pause, volume, scene, pace, soundboard,
    and a link to the control room.
 4. In the control room they switch scenes, move sliders, upload sounds and

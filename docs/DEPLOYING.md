@@ -99,7 +99,7 @@ All commands use an identity that may create IAM roles, for example
      you save; the Lambda answers even with the instance off.
    - OAuth2 → Redirects → `https://room.noisegoblin.click/auth/callback`.
 
-5. **Try it:** run `/play` in a voice channel. The first reply appears after
+5. **Try it:** run `/start` in a voice channel. The first reply appears after
    the instance has started.
 
 To roll out new commits, start the instance (open the entry URL), then run the

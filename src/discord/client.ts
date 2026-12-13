@@ -70,7 +70,7 @@ const welcome = async (guild: Guild, config: AppConfig): Promise<void> => {
           [
             'This bot plays background ambience and random one-off sounds in a voice channel.',
             '',
-            '**To start:** join a voice channel and use `/play`.',
+            '**To start:** join a voice channel and use `/start`.',
             '**Controls:** `/soundscape` posts a panel with play, pause, volume and scenes.',
             `**Web mixer:** ${controlRoomUrl(config.entryUrl, guild.id)}`,
             '',

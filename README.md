@@ -3,7 +3,7 @@
 A Discord bot that plays looping background ambience and random one-off
 sounds in a voice channel, with a web mixer for controlling it.
 
-- **One command to start.** Join a voice channel, type `/play`.
+- **One command to start.** Join a voice channel, type `/start`.
 - **One panel to run it.** `/soundscape` posts a message with play/pause,
   volume, scene and pace controls as buttons, and a soundboard.
 - **A control room in the browser.** Log in with Discord, pick a server, and
@@ -18,7 +18,7 @@ sounds in a voice channel, with a web mixer for controlling it.
 
 | Command | What it does |
 |---|---|
-| `/play [scene]` | Join your voice channel and start. Optionally switch scene first. |
+| `/start [scene]` | Join your voice channel and start. Optionally switch scene first. |
 | `/pause` | Stop the sound, stay in the channel. |
 | `/leave` | Stop and leave. |
 | `/soundscape` | Post the control panel. It stays up to date whoever changes things. |

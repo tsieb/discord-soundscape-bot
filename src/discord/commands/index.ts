@@ -5,7 +5,7 @@ import {
   leaveCommand,
   paceCommand,
   pauseCommand,
-  playCommand,
+  startCommand,
   soundboardCommand,
   soundscapeCommand,
   volumeCommand,
@@ -14,7 +14,7 @@ import { Command } from './types';
 
 export const COMMANDS: readonly Command[] = [
   soundscapeCommand,
-  playCommand,
+  startCommand,
   pauseCommand,
   leaveCommand,
   volumeCommand,
